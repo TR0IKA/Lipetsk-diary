@@ -46,5 +46,5 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           KEYSTORE_FILE="$RUNNER_TEMP/release.jks" gradle assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "lipetsk-diary-$version.apk"
-          gh release create "v$version" "lipetsk-diary-$version.apk" --title "$version" --generate-notes
+          cp app/build/outputs/apk/release/app-release.apk "otlichnik-$version.apk"
+          gh release create "v$version" "otlichnik-$version.apk" --title "$version" --generate-notes

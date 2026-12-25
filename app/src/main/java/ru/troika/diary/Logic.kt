@@ -6,7 +6,7 @@ fun fivesNeeded(marks: List<Int>, target: Double): Int {
     var sum = marks.sum()
     var count = marks.size
     var needed = 0
-    while (count == 0 || sum.toDouble() / count < target) {
+    while (count == 0 || sum.toDouble() / count + 1e-4 < target) {
         sum += 5
         count++
         needed++
@@ -24,4 +24,16 @@ fun isNewer(remote: String, current: String): Boolean {
         if (diff != 0) return diff > 0
     }
     return false
+}
+
+/** Оценка за четверть по среднему баллу и порогам пользователя. */
+fun quarterMark(average: Double, need5: Float, need4: Float, need3: Float): Int {
+    // допуск нужен, чтобы порог 4.6 из Float не оказался чуть больше среднего 4.6
+    val a = average + 1e-4
+    return when {
+        a >= need5 -> 5
+        a >= need4 -> 4
+        a >= need3 -> 3
+        else -> 2
+    }
 }

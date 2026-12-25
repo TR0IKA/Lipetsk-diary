@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,12 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
@@ -39,12 +42,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 private val RU = Locale("ru")
-private val DAY_FORMAT = DateTimeFormatter.ofPattern("EE, d MMMM", RU)
+private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEEE, d MMMM", RU)
 private val DAYS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
 private val repo: DiaryRepository = DemoRepository
 
@@ -68,42 +70,91 @@ private fun due(date: LocalDate): String {
         days < 0 -> "прошло"
         days == 0L -> "сегодня"
         days == 1L -> "завтра"
-        else -> "$days дн"
+        else -> "через $days дн."
     }
 }
 
 private fun average(values: List<Int>) = if (values.isEmpty()) 0.0 else values.average()
 private fun fmt(value: Double) = String.format(Locale.US, "%.2f", value)
+private fun cap(text: String) = text.replaceFirstChar { it.uppercase() }
 
 @Composable
-fun WallScreen(data: UserData, openHomework: () -> Unit) {
+private fun quarter(value: Double): Int {
+    val s = LocalSettings.current
+    return quarterMark(value, s.need5, s.need4, s.need3)
+}
+
+/** Большое число: точками в Nothing UI, крупным шрифтом в MD3. */
+@Composable
+private fun BigNumber(text: String, large: Boolean = true) {
+    if (isMd3) Text(text, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
+    else DotText(text, if (large) 9.dp else 6.dp)
+}
+
+@Composable
+fun HomeScreen(data: UserData, go: (Int) -> Unit) {
     val s = LocalSettings.current
     val today = LocalDate.now()
     val open = allHomework(data).filter { it.id !in data.done && it.date >= today }
-    s.blocks.filter { it !in s.hidden }.forEach { block ->
+    val marks = allMarks(data)
+    val lessons = repo.lessons(today)
+
+    Muted(cap(today.format(DAY_FORMAT)))
+    Title(nowText())
+
+    DiaryCard(modifier = Modifier.fillMaxWidth(), tone = Tone.ACCENT, onClick = { go(Screen.WEB) }) {
+        Text("Войти через Госуслуги", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Muted("Настоящий дневник с сайта. Экраны ниже пока показывают демо-данные.")
+    }
+
+    s.blocks.filter { it !in s.hidden }.forEachIndexed { index, block ->
         when (block) {
-            Block.CLOCK -> {
-                val week = today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Muted(today.format(DAY_FORMAT).uppercase())
-                    Muted("НЕДЕЛЯ $week · ${if (week % 2 == 0) "ЧЁТ" else "НЕЧЁТ"}")
+            Block.SUMMARY -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val value = average(marks.map { it.value })
+                DiaryCard(index, Modifier.weight(1.4f).fillMaxHeight(), onClick = { go(Screen.MARKS) }) {
+                    Muted("Средний балл")
+                    Spacer(Modifier.height(10.dp))
+                    BigNumber(fmt(value), large = false)
                 }
-                DotClock()
-                Spacer(Modifier.height(8.dp))
+                DiaryCard(index + 1, Modifier.weight(1f).fillMaxHeight(), onClick = { go(Screen.TASKS) }) {
+                    Muted("Заданий")
+                    Spacer(Modifier.height(10.dp))
+                    BigNumber("${open.size}", large = false)
+                }
             }
-            Block.NOW -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                Text("СЕЙЧАС", style = MaterialTheme.typography.labelMedium, modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, pillShape()).padding(horizontal = 14.dp, vertical = 6.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(nowText(), fontWeight = FontWeight.Bold)
+            Block.TODAY -> {
+                Section("Сегодня")
+                DiaryCard(index, Modifier.fillMaxWidth(), onClick = { go(Screen.LESSONS) }) {
+                    if (lessons.isEmpty()) Text("Уроков нет")
+                    lessons.forEach { l ->
+                        val start = LocalTime.parse(l.time)
+                        val current = LocalTime.now() >= start && LocalTime.now() < start.plusMinutes(45)
+                        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(if (current) MaterialTheme.colorScheme.tertiary else LocalContentColor.current.copy(alpha = 0.3f), CircleShape))
+                            Text(l.time, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
+                            Text(l.subject, Modifier.weight(1f), fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Muted(l.room)
+                        }
+                    }
+                }
             }
-            Block.DROPS -> {
-                Section("Капли · домашка · ${open.size}")
-                if (open.isEmpty()) Muted("Всё сделано")
-                else Drops(open.take(9).map { Drop(it.subject.take(4), due(it.date)) }, openHomework)
+            Block.TASKS -> {
+                Section("Ближайшие задания")
+                DiaryCard(index, Modifier.fillMaxWidth(), onClick = { go(Screen.TASKS) }) {
+                    if (open.isEmpty()) Text("Всё сделано")
+                    open.take(3).forEach { h ->
+                        Column(Modifier.padding(vertical = 5.dp)) {
+                            Text(h.subject, fontWeight = FontWeight.Bold)
+                            Muted("${due(h.date)} · ${h.text}")
+                        }
+                    }
+                }
             }
-            Block.FRESH -> {
+            Block.MARKS -> {
                 Section("Новые оценки")
-                DiaryCard { Chips { allMarks(data).takeLast(6).forEach { MarkBadge(it.value) } } }
+                DiaryCard(index, Modifier.fillMaxWidth(), onClick = { go(Screen.MARKS) }) {
+                    Chips { marks.takeLast(6).reversed().forEach { MarkBadge(it.value) } }
+                }
             }
         }
     }
@@ -112,7 +163,7 @@ fun WallScreen(data: UserData, openHomework: () -> Unit) {
 @Composable
 fun HomeworkScreen(data: UserData, onData: (UserData) -> Unit) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    Title("Домашка")
+    Title("Задания")
     Segmented(listOf("Активные", "Все", "Готово"), filter) { filter = it }
     val today = LocalDate.now()
     val list = allHomework(data).filter {
@@ -128,12 +179,17 @@ fun HomeworkScreen(data: UserData, onData: (UserData) -> Unit) {
         if (h.date != previous) Section(h.date.format(DAY_FORMAT))
         previous = h.date
         val done = h.id in data.done
-        DiaryCard(index, inverted = h.date == today && !done, onClick = { onData(data.copy(done = if (done) data.done - h.id else data.done + h.id)) }) {
-            Row {
-                val content = androidx.compose.material3.LocalContentColor.current
-                Box(Modifier.size(24.dp).border(2.dp, content, CircleShape), contentAlignment = Alignment.Center) { if (done) Text("✓", fontSize = 13.sp) }
-                Spacer(Modifier.width(12.dp))
-                Column {
+        DiaryCard(index, Modifier.fillMaxWidth(), onClick = { onData(data.copy(done = if (done) data.done - h.id else data.done + h.id)) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val ink = LocalContentColor.current
+                val accent = MaterialTheme.colorScheme.tertiary
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(if (done) accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .border(2.dp, if (done) accent else ink.copy(alpha = 0.5f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { if (done) Text("✓", fontSize = 14.sp, color = MaterialTheme.colorScheme.onTertiary) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     val decoration = if (done) TextDecoration.LineThrough else null
                     Text(h.subject, fontWeight = FontWeight.Bold, textDecoration = decoration)
                     Text(h.text, textDecoration = decoration)
@@ -148,14 +204,14 @@ fun HomeworkScreen(data: UserData, onData: (UserData) -> Unit) {
 fun LessonsScreen() {
     val today = LocalDate.now()
     var day by rememberSaveable { mutableIntStateOf(if (today.dayOfWeek == DayOfWeek.SUNDAY) 0 else today.dayOfWeek.value - 1) }
-    Title("Уроки")
+    Title("Расписание")
     Segmented(DAYS, day) { day = it }
     val date = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusDays(day.toLong())
     Section(date.format(DAY_FORMAT))
     repo.lessons(date).forEachIndexed { i, l ->
-        DiaryCard(i) {
+        DiaryCard(i, Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}", fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(30.dp))
+                Text("${i + 1}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(34.dp))
                 Column(Modifier.weight(1f)) {
                     Text(l.subject, fontWeight = FontWeight.Bold)
                     Muted("${l.time} · кабинет ${l.room}")
@@ -170,15 +226,15 @@ fun LessonsScreen() {
 fun MarksScreen(data: UserData) {
     var view by rememberSaveable { mutableIntStateOf(0) }
     Title("Оценки")
-    Segmented(listOf("Предметы", "По датам", "Статистика"), view) { view = it }
+    Segmented(listOf("Предметы", "По датам", "Графики"), view) { view = it }
     val marks = allMarks(data)
     val bySubject = repo.subjects.associateWith { s -> marks.filter { it.subject == s }.map { it.value } }
     when (view) {
         0 -> Subjects(bySubject)
-        1 -> marks.reversed().groupBy { it.date }.forEach { (date, list) ->
+        1 -> marks.reversed().groupBy { it.date }.entries.forEach { (date, list) ->
             Section(date.format(DAY_FORMAT))
             list.forEachIndexed { i, m ->
-                DiaryCard(i) {
+                DiaryCard(i, Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.subject, fontWeight = FontWeight.Bold)
@@ -195,35 +251,44 @@ fun MarksScreen(data: UserData) {
 
 @Composable
 private fun Subjects(bySubject: Map<String, List<Int>>) {
+    val s = LocalSettings.current
     var subject by rememberSaveable { mutableStateOf(repo.subjects.first()) }
     var extra by remember(subject) { mutableStateOf(listOf<Int>()) }
-    var target by rememberSaveable { mutableDoubleStateOf(4.5) }
+    var target by rememberSaveable { mutableIntStateOf(5) }
     val values = bySubject.getValue(subject) + extra
-    DiaryCard(inverted = true) {
-        Muted("КАЛЬКУЛЯТОР · $subject")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(fmt(average(values)), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(12.dp))
-            val needed = fivesNeeded(values, target)
-            Muted(if (needed == 0) "Порог $target взят" else "До $target нужно пятёрок: $needed", Modifier.weight(1f))
-        }
+    val threshold = when (target) {
+        5 -> s.need5
+        4 -> s.need4
+        else -> s.need3
+    }
+    DiaryCard(modifier = Modifier.fillMaxWidth(), tone = Tone.ACCENT) {
+        Muted("$subject · в четверти выходит ${quarter(average(values))}")
+        Spacer(Modifier.height(8.dp))
+        BigNumber(fmt(average(values)))
+        Spacer(Modifier.height(8.dp))
+        val needed = fivesNeeded(values, threshold.toDouble())
+        val limit = fmt(threshold.toDouble())
+        Text(if (needed == 0) "Порог на «$target» ($limit) взят" else "Для «$target» нужно $limit — это ещё пятёрок: $needed")
+        Spacer(Modifier.height(10.dp))
         Chips { values.forEach { MarkBadge(it) } }
         Muted("Что если получить…", Modifier.padding(vertical = 8.dp))
         Chips {
             listOf(5, 4, 3, 2).forEach { m -> Chip("+$m") { extra = extra + m } }
             Chip("Сбросить") { extra = emptyList() }
         }
-        Muted("Цель", Modifier.padding(vertical = 8.dp))
-        Chips { listOf(2.5 to "на 3", 3.5 to "на 4", 4.5 to "на 5").forEach { (t, label) -> Chip(label, target == t) { target = t } } }
+        Muted("Цель в четверти", Modifier.padding(vertical = 8.dp))
+        Chips { listOf(3, 4, 5).forEach { m -> Chip("на $m", target == m) { target = m } } }
     }
+    Muted("Пороги меняются в настройках: «Оценки за четверть».", Modifier.padding(bottom = 8.dp, start = 4.dp))
     bySubject.entries.forEachIndexed { i, (name, list) ->
-        DiaryCard(i, onClick = { subject = name }) {
+        DiaryCard(i, Modifier.fillMaxWidth(), onClick = { subject = name }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(name, fontWeight = FontWeight.Bold)
                     Muted(list.joinToString(" "))
                 }
-                Text(fmt(average(list)), fontWeight = FontWeight.Bold)
+                Muted(fmt(average(list)), Modifier.padding(end = 12.dp))
+                MarkBadge(quarter(average(list)))
             }
         }
     }
@@ -235,9 +300,9 @@ private fun Statistics(marks: List<Mark>, bySubject: Map<String, List<Int>>) {
     val today = LocalDate.now()
     // средний балл всех оценок, полученных к концу каждой из семи последних недель
     val points = (6 downTo 0).map { back -> average(marks.filter { it.date <= today.minusWeeks(back.toLong()) }.map { it.value }) }
-    DiaryCard {
+    DiaryCard(modifier = Modifier.fillMaxWidth()) {
         Text("Средний балл за 7 недель", fontWeight = FontWeight.Bold)
-        val ink = colors.onSurface
+        val ink = LocalContentColor.current
         val accent = colors.tertiary
         Canvas(Modifier.fillMaxWidth().height(150.dp).padding(top = 10.dp)) {
             points.forEachIndexed { i, v ->
@@ -252,10 +317,12 @@ private fun Statistics(marks: List<Mark>, bySubject: Map<String, List<Int>>) {
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            points.forEach { Text(if (it == 0.0) "–" else String.format(Locale.US, "%.1f", it), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            points.forEach {
+                Text(if (it == 0.0) "–" else String.format(Locale.US, "%.1f", it), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            }
         }
     }
-    DiaryCard(1) {
+    DiaryCard(1, Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
             listOf(5, 4, 3, 2).forEach { m ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -265,13 +332,13 @@ private fun Statistics(marks: List<Mark>, bySubject: Map<String, List<Int>>) {
             }
         }
     }
-    DiaryCard(2) {
+    DiaryCard(2, Modifier.fillMaxWidth()) {
         bySubject.entries.sortedByDescending { average(it.value) }.forEach { (name, list) ->
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(name)
                 Text(fmt(average(list)), fontWeight = FontWeight.Bold)
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.outline)) {
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(LocalContentColor.current.copy(alpha = 0.15f))) {
                 Box(Modifier.fillMaxWidth((average(list) / 5.0).toFloat()).fillMaxHeight().background(colors.tertiary))
             }
         }
@@ -283,26 +350,26 @@ fun AddScreen(data: UserData, onData: (UserData) -> Unit, done: (Int) -> Unit) {
     var subject by rememberSaveable { mutableStateOf(repo.subjects.first()) }
     var text by rememberSaveable { mutableStateOf("") }
     Title("Добавить")
-    DiaryCard { Chips { repo.subjects.forEach { s -> Chip(s, s == subject) { subject = s } } } }
-    DiaryCard(1) {
+    DiaryCard(modifier = Modifier.fillMaxWidth()) { Chips { repo.subjects.forEach { s -> Chip(s, s == subject) { subject = s } } } }
+    DiaryCard(1, Modifier.fillMaxWidth()) {
         Muted("Оценка", Modifier.padding(bottom = 8.dp))
         Chips {
             listOf(5, 4, 3, 2).forEach { m ->
                 Chip("$m") {
                     onData(data.copy(marks = data.marks + Mark(subject, m, LocalDate.now(), true)))
-                    done(3)
+                    done(Screen.MARKS)
                 }
             }
         }
     }
-    DiaryCard(2) {
+    DiaryCard(2, Modifier.fillMaxWidth()) {
         OutlinedTextField(text, { text = it.take(300) }, label = { Text("Домашнее задание") }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
         Chips {
             Chip("Добавить на завтра") {
                 if (text.isNotBlank()) {
                     val item = Homework("own-${System.currentTimeMillis()}", subject, text.trim(), LocalDate.now().plusDays(1))
                     onData(data.copy(homework = data.homework + item))
-                    done(1)
+                    done(Screen.TASKS)
                 }
             }
         }

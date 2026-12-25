@@ -14,6 +14,13 @@ class LogicTest {
         assertEquals(1, fivesNeeded(emptyList(), 4.5))
     }
 
+    @Test fun quarterUsesOwnThresholds() {
+        assertEquals(5, quarterMark(4.6, 4.6f, 3.6f, 2.6f))
+        assertEquals(4, quarterMark(4.55, 4.6f, 3.6f, 2.6f))
+        assertEquals(2, quarterMark(2.0, 4.5f, 3.5f, 2.5f))
+        assertEquals(0, fivesNeeded(listOf(5, 5, 5, 4, 4), 4.6f.toDouble()))
+    }
+
     @Test fun comparesVersions() {
         assertTrue(isNewer("v1.0.1", "1.0.0"))
         assertTrue(isNewer("1.10.0", "1.9.9"))
@@ -22,7 +29,7 @@ class LogicTest {
     }
 
     @Test fun settingsSurviveExportAndImport() {
-        val s = Settings(ui = Ui.MD3, radius = 8f, hidden = setOf(Block.CLOCK), blocks = Block.entries.reversed()).apply(Preset.CINEMA)
+        val s = Settings(ui = Ui.MD3, radius = 8f, need5 = 4.6f, glass = false, hidden = setOf(Block.TODAY), blocks = Block.entries.reversed()).apply(Preset.CINEMA)
         assertEquals(s, Settings.fromJson(JSONObject(s.toJson().toString())))
     }
 

@@ -1,22 +1,23 @@
-# Tochki — Lipetsk school diary client
+# Otlichnik — Lipetsk school diary client
 
 [Русская версия](Readme%20ru.md)
 
 An unofficial Android client for the school diary of the Lipetsk region with a fully redesigned interface.
 
-> **Status:** the app currently runs on demo data. Signing in through Gosuslugi and loading real diary data are not implemented yet.
+> **Status:** sign-in through Gosuslugi opens the real web diary inside the app. The native screens still show demo data.
 
 ## Features
 
-- **Two interfaces:** a Nothing UI inspired one and Material Design 3
-- **Wall:** dot-matrix clock, current lesson, floating homework "drops", latest marks
+- **Gosuslugi sign-in** on the official page; the app does not read or store your password
+- **Two interfaces:** a Nothing OS inspired one and Material Design 3
+- **Liquid glass** with blur and edge refraction (Android 13+; blur only on Android 12)
+- **Home:** current lesson, average mark, today's timetable, upcoming tasks, latest marks
 - **Homework:** check off finished tasks, add your own
-- **Lessons:** weekly timetable
-- **Marks:** by subject and by date, a "what if" average calculator, statistics
-- **Animations:** ready-made presets and manual tuning of duration, springiness, transitions and particles
-- **Customization:** themes, accent colour, fonts, text size, corner radius, compact mode, wall layout, background picture, app icon
+- **Marks:** by subject and by date, "what if" calculator, charts
+- **Your own quarter thresholds** for marks 5, 4 and 3
+- **Animations:** presets and manual tuning
+- **Customization:** themes, accent colour, wallpaper colours, fonts, text size, corner radius, home layout, background picture, app icon
 - **Reminders and a home screen widget** for homework
-- **Offline:** everything is stored on the device
 - **Settings import and export**
 - **Update check** through GitHub Releases; new versions install over the old one
 

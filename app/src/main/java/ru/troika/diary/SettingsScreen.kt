@@ -52,7 +52,7 @@ private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRan
 }
 
 @Composable
-fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -> Unit) {
+fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onLogin: () -> Unit, onBackground: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
@@ -78,7 +78,7 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
             }
             Settings.fromJson(JSONObject(text))
         }.onSuccess { onChange(it); message = "Настройки применены" }
-            .onFailure { message = "Не получилось: это не файл настроек «Точек»" }
+            .onFailure { message = "Не получилось: это не файл настроек «Отличника»" }
     }
     val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) runCatching {
@@ -95,6 +95,35 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
     Section("Интерфейс")
     Segmented(Ui.entries.map { it.title }, s.ui.ordinal) { onChange(s.copy(ui = Ui.entries[it])) }
 
+    DiaryCard {
+        Toggle("Жидкое стекло", s.glass) { onChange(s.copy(glass = it)) }
+        if (s.ui == Ui.MD3 && Build.VERSION.SDK_INT >= 31) Toggle("Цвета из обоев телефона", s.dynamicColor) { onChange(s.copy(dynamicColor = it)) }
+        Muted("Преломление стекла работает с Android 13, на Android 12 — только размытие.")
+    }
+
+    Section("Аккаунт")
+    DiaryCard {
+        Chips { Chip("Войти через Госуслуги", true) { onLogin() } }
+    }
+
+    Section("Оценки за четверть")
+    DiaryCard {
+        Muted("С какого среднего балла выходит оценка", Modifier.padding(bottom = 6.dp))
+        fun round(v: Float) = Math.round(v * 20f) / 20f
+        SliderRow("На 5: от %.2f".format(s.need5), s.need5, 2f..4.95f) { v ->
+            val n = round(v)
+            onChange(s.copy(need5 = n, need4 = minOf(s.need4, n), need3 = minOf(s.need3, n)))
+        }
+        SliderRow("На 4: от %.2f".format(s.need4), s.need4, 2f..4.95f) { v ->
+            val n = round(v)
+            onChange(s.copy(need4 = n, need5 = maxOf(s.need5, n), need3 = minOf(s.need3, n)))
+        }
+        SliderRow("На 3: от %.2f".format(s.need3), s.need3, 2f..4.95f) { v ->
+            val n = round(v)
+            onChange(s.copy(need3 = n, need4 = maxOf(s.need4, n), need5 = maxOf(s.need5, n)))
+        }
+    }
+
     Section("Анимации")
     DiaryCard {
         Chips {
@@ -103,12 +132,12 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
         }
         SliderRow("Длительность: ${s.duration} мс", s.duration.toFloat(), 0f..1200f) { onChange(s.copy(duration = it.toInt())) }
         SliderRow("Пружинистость", s.spring, 0f..1f) { onChange(s.copy(spring = it)) }
-        SliderRow("Движение капель", s.flow, 0f..3f) { onChange(s.copy(flow = it)) }
+        SliderRow("Движение фона", s.flow, 0f..3f) { onChange(s.copy(flow = it)) }
         Muted("Переход между экранами", Modifier.padding(bottom = 6.dp))
         Chips { Transition.entries.forEach { t -> Chip(t.title, s.transition == t) { onChange(s.copy(transition = t)) } } }
         Muted("Эффекты", Modifier.padding(vertical = 6.dp))
         Chips {
-            Chip("Точки-частицы", s.particles) { onChange(s.copy(particles = !s.particles)) }
+            Chip("Частицы", s.particles) { onChange(s.copy(particles = !s.particles)) }
             Chip("Карточки по очереди", s.stagger) { onChange(s.copy(stagger = !s.stagger)) }
         }
     }
@@ -141,7 +170,7 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
         }
     }
 
-    Section("Стена")
+    Section("Главный экран")
     DiaryCard {
         s.blocks.forEachIndexed { i, block ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,13 +204,13 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
             if (s.remind) Chip("Проверить сейчас") { showReminder(context) }
         }
         if (s.remind) SliderRow("Время: около ${s.remindHour}:00", s.remindHour.toFloat(), 0f..23f) { onChange(s.copy(remindHour = it.toInt())) }
-        Muted("Виджет добавляется с главного экрана телефона: долгое нажатие → Виджеты → Точки.", Modifier.padding(top = 8.dp))
+        Muted("Виджет добавляется с главного экрана телефона: долгое нажатие → Виджеты → Отличник.", Modifier.padding(top = 8.dp))
     }
 
     Section("Импорт и экспорт настроек")
     DiaryCard {
         Chips {
-            Chip("Экспорт в файл") { export.launch("tochki-settings.json") }
+            Chip("Экспорт в файл") { export.launch("otlichnik-settings.json") }
             Chip("Импорт из файла") { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             Chip("Сбросить") { onChange(Settings()); message = "Настройки сброшены" }
         }
@@ -208,5 +237,5 @@ fun SettingsScreen(s: Settings, onChange: (Settings) -> Unit, onBackground: () -
         }
     }
     if (message.isNotEmpty()) Text(message, Modifier.padding(vertical = 8.dp))
-    Muted("Версия ${BuildConfig.VERSION_NAME} · демо-данные\nАвторы: Troika и Claude Sonnet 5.6", Modifier.padding(top = 12.dp))
+    Muted("Версия ${BuildConfig.VERSION_NAME} \nАвторы: Troika и Claude Sonnet 5.6", Modifier.padding(top = 12.dp))
 }

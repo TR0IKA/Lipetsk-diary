@@ -7,7 +7,7 @@ enum class Ui(val title: String) { NOTHING("⠿ Nothing UI"), MD3("Material 3") 
 enum class ThemeMode(val title: String) { BLACK("Чёрная"), GRAPHITE("Графит"), LIGHT("Светлая") }
 enum class Transition(val title: String) { SLIDE("Сдвиг"), SCALE("Масштаб"), FADE("Растворение") }
 enum class AppFont(val title: String) { SYSTEM("Системный"), MONO("Моно"), SERIF("С засечками") }
-enum class Block(val title: String) { CLOCK("Часы"), NOW("Сейчас"), DROPS("Капли домашки"), FRESH("Новые оценки") }
+enum class Block(val title: String) { SUMMARY("Сводка"), TODAY("Уроки сегодня"), TASKS("Ближайшие задания"), MARKS("Новые оценки") }
 enum class AppIcon(val title: String, val alias: String) { DOTS("Чёрная", "IconDots"), RED("Красная", "IconRed"), LIGHT("Светлая", "IconLight") }
 
 enum class Preset(val title: String, val duration: Int, val spring: Float, val transition: Transition, val flow: Float) {
@@ -39,6 +39,12 @@ data class Settings(
     val remind: Boolean = false,
     val remindHour: Int = 17,
     val updateRepo: String = "TR0IKA/Lipetsk-diary",
+    val glass: Boolean = true,
+    val dynamicColor: Boolean = false,
+    /** Средний балл, с которого в четверти выходит 5, 4 и 3. */
+    val need5: Float = 4.5f,
+    val need4: Float = 3.5f,
+    val need3: Float = 2.5f,
 ) {
     fun apply(p: Preset) = copy(duration = p.duration, spring = p.spring, transition = p.transition, flow = p.flow, particles = p != Preset.OFF, stagger = p != Preset.OFF)
 
@@ -53,14 +59,15 @@ data class Settings(
         .put("transition", transition.name).put("flow", flow.toDouble()).put("particles", particles)
         .put("stagger", stagger).put("blocks", JSONArray(blocks.map { it.name }))
         .put("hidden", JSONArray(hidden.map { it.name })).put("remind", remind).put("remindHour", remindHour)
-        .put("updateRepo", updateRepo)
+        .put("updateRepo", updateRepo).put("glass", glass).put("dynamicColor", dynamicColor)
+        .put("need5", need5.toDouble()).put("need4", need4.toDouble()).put("need3", need3.toDouble())
 
     companion object {
         const val APP_ID = "troika.diary"
 
         /** Читает настройки; незнакомые и испорченные значения заменяются значениями по умолчанию. */
         fun fromJson(o: JSONObject): Settings {
-            require(o.optString("app") == APP_ID) { "Это не файл настроек «Точек»" }
+            require(o.optString("app") == APP_ID) { "Это не файл настроек «Отличника»" }
             val d = Settings()
             fun num(key: String, def: Float, min: Float, max: Float): Float {
                 val v = o.optDouble(key, def.toDouble()).toFloat()
@@ -82,6 +89,8 @@ data class Settings(
                 blocks = order + Block.entries.filter { it !in order }, hidden = names("hidden").toSet(),
                 remind = o.optBoolean("remind", d.remind), remindHour = num("remindHour", d.remindHour.toFloat(), 0f, 23f).toInt(),
                 updateRepo = if (Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(repo)) repo else d.updateRepo,
+                glass = o.optBoolean("glass", d.glass), dynamicColor = o.optBoolean("dynamicColor", d.dynamicColor),
+                need5 = num("need5", d.need5, 2f, 4.99f), need4 = num("need4", d.need4, 2f, 4.99f), need3 = num("need3", d.need3, 2f, 4.99f),
             )
         }
 
